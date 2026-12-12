@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070d19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CPD Alert" />
+  <title>Child Presence Detection (CPD) · Smart Car Safety</title>
+  <link id="app-icon-link" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23070d19'/%3E%3Crect x='8' y='8' width='112' height='112' rx='24' fill='none' stroke='%2306b6d4' stroke-width='4'/%3E%3Cpath d='M34 74l8-20c2-5 7-8 12-8h20c5 0 10 3 12 8l8 20v16a4 4 0 0 1-4 4h-6a4 4 0 0 1-4-4v-4H48v4a4 4 0 0 1-4 4h-6a4 4 0 0 1-4-4V74zm12-10a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm36 0a5 5 0 1 0 0 10 5 5 0 0 0 0-10z' fill='%2338bdf8'/%3E%3Cpath d='M48 34a24 24 0 0 1 32 0' fill='none' stroke='%2310b981' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M55 41a14 14 0 0 1 18 0' fill='none' stroke='%2310b981' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link id="apple-icon-link" rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23070d19'/%3E%3Cpath d='M34 74l8-20c2-5 7-8 12-8h20c5 0 10 3 12 8l8 20v16a4 4 0 0 1-4 4h-6a4 4 0 0 1-4-4v-4H48v4a4 4 0 0 1-4 4h-6a4 4 0 0 1-4-4V74z' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'Noto Sans Thai', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans Thai', sans-serif;
+      background: radial-gradient(circle at top right, #0f2544 0%, #070d19 55%, #050912 100%);
+      color: #e2e8f0;
+    }
+    .panel {
+      background: rgba(13, 23, 42, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 1rem;
+      box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.6);
+    }
+    .sub-panel {
+      background: rgba(9, 17, 33, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      border-radius: 0.85rem;
+    }
+    .pulse-ring {
+      animation: pulseRing 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes pulseRing {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(1.15); }
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #070d19; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+<link rel="manifest" href="./manifest.webmanifest" />
+  </head>
+<body class="min-h-screen antialiased selection:bg-cyan-500/30">
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Install App Guide Modal -->
+  <div id="install-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="panel w-full max-w-md p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <i data-lucide="smartphone" class="w-5 h-5 text-cyan-400"></i>
+          ติดตั้งแอป CPD ลงบนโทรศัพท์ (PWA)
+        </h3>
+        <button id="close-install-modal" class="text-slate-400 hover:text-white p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+        <div class="sub-panel p-3">
+          <div class="font-bold text-cyan-300 mb-1">Android (Chrome / Edge):</div>
+          <p>เปิดลิงก์จาก GitHub Pages แล้วกดเมนู <strong>⋮ (มุมขวาบน)</strong> → เลือก <strong>ติดตั้งแอป (Install app)</strong> หรือ <strong>เพิ่มลงหน้าจอหลัก</strong></p>
+        </div>
+        <div class="sub-panel p-3">
+          <div class="font-bold text-cyan-300 mb-1">iPhone / iPad (Safari):</div>
+          <p>เปิดลิงก์ใน Safari → กดปุ่ม <strong>แชร์ (Share)</strong> ด้านล่าง → เลือก <strong>เพิ่มไปยังหน้าจอโฮม (Add to Home Screen)</strong></p>
+        </div>
+      </div>
+      <button id="trigger-native-install-btn" class="hidden w-full py-2.5 rounded-xl text-xs font-bold bg-cyan-600 hover:bg-cyan-500 text-white transition">
+        ติดตั้งแอปทันที (Install Now)
+      </button>
+    </div>
+  </div>
+
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Left Sidebar -->
+    <aside class="lg:w-60 shrink-0 bg-slate-950/80 border-b lg:border-b-0 lg:border-r border-cyan-500/15 p-4 flex flex-col justify-between gap-4">
+      <div>
+        <!-- Brand -->
+        <div class="flex items-center justify-between px-2 py-2 mb-3">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+              <i data-lucide="car" class="w-5 h-5 text-white"></i>
+            </div>
+            <div>
+              <div class="text-base font-bold text-white leading-tight">CPD Alert</div>
+              <div class="text-[11px] text-cyan-300/80 leading-tight">Child Presence Detection</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Navigation -->
+        <nav class="flex lg:flex-col gap-1.5 overflow-x-auto pb-1 lg:pb-0" id="nav-tabs">
+          <button data-tab="dashboard" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap transition">
+            <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+            <span>Dashboard</span>
+          </button>
+          <button data-tab="history" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition">
+            <i data-lucide="history" class="w-4 h-4"></i>
+            <span>History</span>
+          </button>
+          <button data-tab="analytics" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition">
+            <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+            <span>Analytics (กราฟ)</span>
+          </button>
+          <button data-tab="settings" class="nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition">
+            <i data-lucide="settings" class="w-4 h-4"></i>
+            <span>Settings</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Bottom System Online & Install -->
+      <div class="hidden lg:block space-y-2.5">
+        <button id="open-install-btn" class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 transition">
+          <i data-lucide="smartphone" class="w-4 h-4"></i>
+          <span>ติดตั้งลงมือถือ (App)</span>
+        </button>
+        <div class="sub-panel p-3">
+          <div class="flex items-center gap-2">
+            <span id="sidebar-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 pulse-ring"></span>
+            <span id="sidebar-status" class="text-xs font-semibold text-emerald-400">Demo Mode</span>
+          </div>
+          <div class="text-[11px] text-slate-400 mt-1">M5Stack CoreS3 · PWA Ready</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 p-4 sm:p-6 space-y-4 max-w-7xl w-full mx-auto">
+      <!-- Top Header -->
+      <header class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">Child Presence Detection (CPD)</h1>
+          <p class="text-xs sm:text-sm text-slate-400">ระบบตรวจจับและแจ้งเตือนเด็กหรือสัตว์เลี้ยงติดในรถยนต์ · SUT Modern Automotive</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- Sound Mute/Unmute -->
+          <button id="toggle-sound-btn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition">
+            <i data-lucide="volume-2" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <span>เสียงเตือน: เปิด</span>
+          </button>
+          <!-- Mobile Install Shortcut (visible on mobile) -->
+          <button id="mobile-install-btn" class="lg:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-xs font-semibold text-cyan-300">
+            <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+            <span>ติดตั้งแอป</span>
+          </button>
+          <!-- Connection Status -->
+          <div id="conn-pill" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-xs font-medium text-emerald-400">
+            <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+            <span id="conn-pill-text">Demo Simulation</span>
+          </div>
+          <div class="text-right pl-1">
+            <div id="clock-date" class="text-[11px] text-slate-400">13 Dec 2026</div>
+            <div id="clock-time" class="text-sm font-mono font-bold text-white">00:48:00</div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Demo Scenario & Manual Alert Bar -->
+      <section class="panel p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-1.5" id="scenario-buttons">
+          <span class="text-xs font-semibold text-cyan-300 flex items-center gap-1.5 mr-1">
+            <i data-lucide="play-circle" class="w-4 h-4"></i>
+            จำลอง:
+          </span>
+          <button data-scenario="idle" class="scenario-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition">1. ว่าง (ปลอดภัย)</button>
+          <button data-scenario="level1" class="scenario-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition">2. พบเด็ก (ขั้น 1)</button>
+          <button data-scenario="level2" class="scenario-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition">3. ไม่ตอบสนอง (ขั้น 2)</button>
+          <button data-scenario="level3" class="scenario-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition">4. ร้อนเกิน·เปิดกระจก (ขั้น 3)</button>
+          <button data-scenario="disturbance" class="scenario-btn px-2.5 py-1 rounded-lg text-xs font-medium border transition">5. สิ่งรบกวน</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button id="push-alert-now-btn" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/20 transition">
+            <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
+            <span>กดแจ้งเตือนทันที (มือถือ / Telegram)</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="space-y-4">
+        <!-- Row 1: Hero Status Banner + 3 Simple Sensor Cards -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+          <!-- Hero Status Banner -->
+          <div id="hero-banner" class="xl:col-span-5 rounded-2xl p-5 border flex flex-col justify-between gap-4 transition-all duration-300">
+            <div class="flex items-center gap-4">
+              <div id="hero-visual" class="w-20 h-20 rounded-2xl flex items-center justify-center shrink-0 border">
+                <i id="hero-icon" data-lucide="shield-check" class="w-10 h-10"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span id="hero-badge" class="px-2 py-0.5 rounded-md text-[11px] font-bold uppercase">SAFE</span>
+                  <span id="response-timer-pill" class="hidden px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-black/30 text-white">00:00</span>
+                </div>
+                <h2 id="hero-title" class="text-xl sm:text-2xl font-bold text-white mt-1">ไม่พบเด็กในรถ</h2>
+                <p id="hero-subtitle" class="text-xs sm:text-sm opacity-90 mt-0.5">ห้องโดยสารว่างและอุณหภูมิปลอดภัย</p>
+              </div>
+            </div>
+            <div id="hero-actions" class="hidden flex flex-wrap gap-2 pt-2 border-t border-white/15">
+              <button id="ack-btn" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-900 hover:bg-slate-100 transition">กดยืนยันรับทราบ</button>
+              <button id="unlock-btn" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-950/60 text-white border border-white/25 hover:bg-slate-950 transition">ปลดล็อก / เปิดประตู</button>
+            </div>
+          </div>
+
+          <!-- Sensor Monitoring -->
+          <div class="xl:col-span-7 panel p-4 flex flex-col justify-between">
+            <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Sensor Monitoring (ค่าปัจจุบันในรถ)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+              <div class="sub-panel p-3.5 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs text-slate-400 flex items-center gap-1.5">
+                    <i data-lucide="radar" class="w-4 h-4 text-cyan-400"></i>
+                    Radar (60/24 GHz)
+                  </span>
+                  <span id="dot-radar" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                </div>
+                <div class="mt-3">
+                  <div id="card-radar-main" class="text-lg font-bold text-white">ไม่พบเป้าหมาย</div>
+                  <div id="card-radar-sub" class="text-[11px] text-slate-400 mt-0.5">60 GHz: 0 bpm · 24 GHz: นิ่ง</div>
+                </div>
+              </div>
+
+              <div class="sub-panel p-3.5 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs text-slate-400 flex items-center gap-1.5">
+                    <i data-lucide="cloud" class="w-4 h-4 text-sky-400"></i>
+                    ก๊าซ CO₂ (SCD41)
+                  </span>
+                  <span id="dot-co2" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                </div>
+                <div class="mt-3">
+                  <div id="card-co2-main" class="text-lg font-bold text-white">430 ppm</div>
+                  <div id="card-co2-sub" class="text-[11px] text-emerald-400 mt-0.5">อากาศถ่ายเทปกติ</div>
+                </div>
+              </div>
+
+              <div class="sub-panel p-3.5 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs text-slate-400 flex items-center gap-1.5">
+                    <i data-lucide="thermometer" class="w-4 h-4 text-purple-400"></i>
+                    อุณหภูมิ (SHT31)
+                  </span>
+                  <span id="dot-temp" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                </div>
+                <div class="mt-3">
+                  <div id="card-temp-main" class="text-lg font-bold text-white">28.5 °C</div>
+                  <div id="card-temp-sub" class="text-[11px] text-emerald-400 mt-0.5">อุณหภูมิปลอดภัย</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 2: Cabin View + 3-Stage Protection -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-5 panel p-4 sm:p-5 flex flex-col justify-between">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <i data-lucide="scan-eye" class="w-4 h-4 text-cyan-400"></i>
+                Cabin View (ภาพจำลองห้องโดยสาร)
+              </h3>
+              <span id="cabin-dist-badge" class="text-[11px] font-mono text-slate-400">ระยะ 0.00 ม.</span>
+            </div>
+            <div class="sub-panel p-4 flex flex-col items-center justify-center relative overflow-hidden">
+              <svg viewBox="0 0 320 175" class="w-full max-w-sm h-auto">
+                <rect x="20" y="15" width="280" height="145" rx="22" fill="#0b1528" stroke="#334155" stroke-width="2" />
+                <rect x="135" y="18" width="50" height="12" rx="4" fill="#06b6d4" />
+                <text x="160" y="27" text-anchor="middle" fill="#042f2e" font-size="7" font-weight="bold">RADAR</text>
+                <polygon points="160,30 85,138 235,138" fill="rgba(6,182,212,0.08)" stroke="rgba(6,182,212,0.3)" stroke-dasharray="4 3" />
+                <rect x="65" y="110" width="190" height="36" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5" />
+                <g id="svg-child-group" style="display:none;">
+                  <circle cx="160" cy="96" r="14" fill="#f97316" opacity="0.9" />
+                  <rect x="142" y="111" width="36" height="26" rx="9" fill="#fb923c" opacity="0.9" />
+                  <rect x="128" y="76" width="64" height="68" rx="8" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="5 3" />
+                </g>
+                <rect x="286" y="42" width="10" height="80" rx="3" fill="#0f172a" stroke="#475569" />
+                <rect id="svg-window-pane" x="287" y="43" width="8" height="78" rx="2" fill="#38bdf8" opacity="0.65" />
+                <text x="278" y="86" text-anchor="end" id="svg-window-label" fill="#94a3b8" font-size="8">ปิดสนิท</text>
+              </svg>
+              <div id="cabin-overlay-label" class="mt-2 px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                ห้องโดยสารว่าง · ไม่พบการเคลื่อนไหวของคน
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 panel p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <i data-lucide="shield-alert" class="w-4 h-4 text-orange-400"></i>
+                สถานะการทำงานอัตโนมัติ (3 ขั้นตอน)
+              </h3>
+              <span class="text-xs text-slate-400">TinyML ความมั่นใจ: <strong id="ml-conf-text" class="text-cyan-300">98%</strong></span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div id="step-1-card" class="sub-panel p-3 border transition-all">
+                <div class="text-[11px] font-bold text-slate-400">ขั้นที่ 1</div>
+                <div class="text-sm font-bold text-white mt-0.5">แจ้งเตือนมือถือ + เสียง</div>
+                <div class="text-[11px] text-slate-400 mt-1">เมื่อพบเด็กต่อเนื่อง ~10–15 วิ</div>
+              </div>
+              <div id="step-2-card" class="sub-panel p-3 border transition-all">
+                <div class="text-[11px] font-bold text-slate-400">ขั้นที่ 2</div>
+                <div class="text-sm font-bold text-white mt-0.5">เปิดแตร + ไฟฉุกเฉิน</div>
+                <div class="text-[11px] text-slate-400 mt-1">หากไม่มีผู้ตอบสนองใน 2–3 นาที</div>
+              </div>
+              <div id="step-3-card" class="sub-panel p-3 border transition-all">
+                <div class="text-[11px] font-bold text-slate-400">ขั้นที่ 3</div>
+                <div class="text-sm font-bold text-white mt-0.5">ลดกระจกลง 3.0 ซม.</div>
+                <div class="text-[11px] text-slate-400 mt-1">เมื่ออุณหภูมิ ≥ <span id="thresh-inline">38</span>°C (ผ่าน CAN)</div>
+              </div>
+            </div>
+
+            <div class="sub-panel p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-slate-200">ตำแหน่งกระจกไฟฟ้า (Window 12V + กันหนีบ)</span>
+                <span id="window-status-text" class="font-bold text-cyan-400">ปิดสนิท (0.0 ซม.)</span>
+              </div>
+              <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                <div id="window-bar" class="h-full bg-gradient-to-r from-cyan-500 to-blue-500 transition-all duration-500" style="width: 0%"></div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span class="text-[11px] text-slate-400">ระบบกันหนีบ: <strong id="pinch-text" class="text-emerald-400">ปกติ</strong></span>
+                <div class="flex gap-2">
+                  <button id="fault-node-btn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition">ทดสอบสาย CAN หลุด</button>
+                  <button id="fault-pinch-btn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition">ทดสอบกันหนีบ</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Row 3: Bottom Status Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div class="panel p-3.5">
+            <div class="text-[11px] text-slate-400 font-semibold mb-1.5">System Status (CAN Bus 500 kbps)</div>
+            <div class="space-y-1 text-xs">
+              <div class="flex items-center gap-1.5 text-emerald-400"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> CPD ECU (M5Stack CoreS3)</div>
+              <div id="sim-ecu-status" class="flex items-center gap-1.5 text-emerald-400"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Vehicle Simulator ECU</div>
+            </div>
+          </div>
+          <div class="panel p-3.5 flex flex-col justify-between">
+            <div class="text-[11px] text-slate-400 font-semibold">Operation Mode</div>
+            <div class="mt-2">
+              <span id="op-mode-pill" class="inline-block px-3 py-1 rounded-lg text-xs font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Monitoring (เฝ้าระวัง)</span>
+            </div>
+          </div>
+          <div class="panel p-3.5 flex flex-col justify-between">
+            <div class="text-[11px] text-slate-400 font-semibold">Latest Event</div>
+            <div id="latest-event-text" class="text-xs text-slate-200 mt-1.5 line-clamp-2">ระบบพร้อมทำงาน · ไม่พบเด็ก</div>
+          </div>
+          <div id="drive-status-card" class="rounded-2xl p-3.5 border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center shrink-0">
+              <i id="drive-icon" data-lucide="shield-check" class="w-5 h-5 text-emerald-400"></i>
+            </div>
+            <div>
+              <div id="drive-title" class="text-sm font-bold text-emerald-300">Safe Drive</div>
+              <div id="drive-sub" class="text-[11px] text-emerald-200/80">ขับขี่ได้อย่างมั่นใจ</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: HISTORY -->
+      <section id="tab-history" class="hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-8 panel p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                <i data-lucide="list-checks" class="w-4 h-4 text-cyan-400"></i>
+                ประวัติเหตุการณ์และเวลาตอบสนอง (Event History)
+              </h3>
+              <div class="flex gap-2">
+                <button id="export-csv-btn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition">Export CSV</button>
+                <button id="clear-log-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 transition">ล้างประวัติ</button>
+              </div>
+            </div>
+            <div id="history-list" class="space-y-2 max-h-96 overflow-y-auto pr-1 text-xs"></div>
+          </div>
+
+          <div class="lg:col-span-4 panel p-4 sm:p-5 flex flex-col justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-white mb-1">สัดส่วนความปลอดภัย (Statistics)</h3>
+              <p class="text-xs text-slate-400 mb-3">ภาพรวมสถานะการเฝ้าระวังทั้งหมด</p>
+            </div>
+            <div class="relative h-56 w-full">
+              <canvas id="statsChart"></canvas>
+            </div>
+            <div class="grid grid-cols-2 gap-2 mt-3 text-xs">
+              <div class="sub-panel p-2.5 text-center">
+                <div class="text-emerald-400 font-bold text-base" id="stat-safe-pct">92%</div>
+                <div class="text-slate-400 text-[11px]">Safe Time</div>
+              </div>
+              <div class="sub-panel p-2.5 text-center">
+                <div class="text-rose-400 font-bold text-base" id="stat-alert-pct">8%</div>
+                <div class="text-slate-400 text-[11px]">Alert Events</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ANALYTICS (Engineer / Advisor View) -->
+      <section id="tab-analytics" class="hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="panel p-4 sm:p-5">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-white">กราฟสัญญาณเรดาร์ 60 GHz (การหายใจ) vs 24 GHz (Energy)</h3>
+              <p class="text-xs text-slate-400">ข้อมูลเชิงลึกสำหรับเปรียบเทียบประสิทธิภาพเรดาร์ทั้ง 2 ย่านความถี่</p>
+            </div>
+            <div class="relative h-72 w-full">
+              <canvas id="radarChart"></canvas>
+            </div>
+          </div>
+          <div class="panel p-4 sm:p-5">
+            <div class="mb-3">
+              <h3 class="text-sm font-bold text-white">แนวโน้ม CO₂ (ppm) และอุณหภูมิ (°C)</h3>
+              <p class="text-xs text-slate-400">ใช้ยืนยันร่วมกับเรดาร์ (Sensor Fusion) และสั่งเปิดกระจกอัตโนมัติ</p>
+            </div>
+            <div class="relative h-72 w-full">
+              <canvas id="envChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- 60 GHz vs 24 GHz Comparison Card -->
+        <div class="panel p-4 sm:p-5">
+          <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2">
+            <i data-lucide="git-compare" class="w-4 h-4 text-cyan-400"></i>
+            ตารางเปรียบเทียบ Radar 60 GHz (MR60BHA2) vs 24 GHz (HLK-LD2410)
+          </h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-2 pr-3 font-medium">หัวข้อเปรียบเทียบ</th>
+                  <th class="py-2 pr-3 font-semibold text-cyan-300">60 GHz (MR60BHA2 · ตัวหลัก)</th>
+                  <th class="py-2 font-semibold text-orange-300">24 GHz (HLK-LD2410 · ตัวเทียบผล)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/60">
+                <tr>
+                  <td class="py-2 pr-3 text-slate-300 font-medium">ค่าที่วัดได้โดยตรง</td>
+                  <td class="py-2 pr-3 text-slate-200">อัตราการหายใจ (bpm) + ชีพจร (ระยะ 1.5 ม.)</td>
+                  <td class="py-2 text-slate-400">สถานะเคลื่อนไหว/นิ่ง + Energy ราย Gate (ระยะ 0.75 ม./Gate)</td>
+                </tr>
+                <tr>
+                  <td class="py-2 pr-3 text-slate-300 font-medium">ความเหมาะในกล่อง 60 ซม.</td>
+                  <td class="py-2 pr-3 text-emerald-400 font-medium">สูง — จับการขยับระดับ มม. (ขวดน้ำ+Servo) ได้ชัด</td>
+                  <td class="py-2 text-slate-400">ปานกลาง — มีจุดบอด ~30 ซม. ข้อมูลกระจุกใน Gate แรก</td>
+                </tr>
+                <tr>
+                  <td class="py-2 pr-3 text-slate-300 font-medium">การใช้กับฟีเจอร์ TinyML</td>
+                  <td class="py-2 pr-3 text-slate-200">ใช้ค่าการหายใจ + CO₂ Fusion ได้แม่นยำ</td>
+                  <td class="py-2 text-slate-400">ใช้ค่า Energy Gate เทียบลดต้นทุนและสำรองระหว่างรอของ</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel p-4 sm:p-5">
+          <h3 class="text-sm font-bold text-white mb-2">CAN Bus 500 kbps Live Frame Inspector</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-2 pr-3 font-medium">CAN ID</th>
+                  <th class="py-2 pr-3 font-medium">ผู้ส่ง</th>
+                  <th class="py-2 pr-3 font-medium">Payload (Hex)</th>
+                  <th class="py-2 font-medium">ความหมาย</th>
+                </tr>
+              </thead>
+              <tbody id="can-table-body" class="divide-y divide-slate-800/60 font-mono text-[11px]"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SETTINGS (Live MQTT + Real Telegram + Browser Notification) -->
+      <section id="tab-settings" class="hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <!-- Real Telegram & Phone Notification Settings -->
+          <div class="panel p-5 space-y-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="send" class="w-4 h-4 text-cyan-400"></i>
+              แจ้งเตือนมือถือจริง (Telegram Bot &amp; Browser Notification)
+            </h3>
+            <div class="space-y-3 text-xs">
+              <div class="sub-panel p-3 flex items-center justify-between gap-2">
+                <div>
+                  <div class="font-semibold text-white">การแจ้งเตือนบนหน้าจอมือถือ/เบราว์เซอร์</div>
+                  <div id="notif-perm-status" class="text-[11px] text-slate-400 mt-0.5">สถานะ: ยังไม่ได้ตรวจสอบ</div>
+                </div>
+                <button id="req-notif-btn" class="px-3 py-1.5 rounded-lg font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition shrink-0">ขออนุญาตแจ้งเตือน</button>
+              </div>
+
+              <div class="sub-panel p-3 space-y-2.5">
+                <div class="font-semibold text-white">ตั้งค่า Telegram Bot จริง</div>
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">Bot Token (จาก @BotFather)</label>
+                  <input id="tg-token" type="password" placeholder="เช่น 7123456789:AAH..." class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-cyan-200 focus:outline-none focus:border-cyan-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] text-slate-400 mb-1">Chat ID (จาก @userinfobot)</label>
+                  <input id="tg-chatid" type="text" placeholder="เช่น 123456789" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-cyan-200 focus:outline-none focus:border-cyan-500" />
+                </div>
+                <label class="flex items-center justify-between pt-1 cursor-pointer">
+                  <span>ส่งเข้า Telegram อัตโนมัติเมื่อเข้าขั้น 1–3</span>
+                  <input id="tg-auto" type="checkbox" checked class="w-4 h-4 accent-cyan-500" />
+                </label>
+                <div class="flex gap-2 pt-1">
+                  <button id="save-tg-btn" class="px-3 py-1.5 rounded-lg font-semibold bg-slate-800 hover:bg-slate-700 text-white transition">บันทึก Token</button>
+                  <button id="test-tg-btn" class="px-3 py-1.5 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">ทดสอบส่งเข้า Telegram จริง</button>
+                </div>
+              </div>
+
+              <div class="sub-panel p-3 space-y-2">
+                <label class="flex items-center justify-between cursor-pointer">
+                  <span>เปิดกระจกอัตโนมัติ 3.0 ซม. เมื่อร้อนเกิน (ขั้น 3)</span>
+                  <input id="set-autowindow" type="checkbox" checked class="w-4 h-4 accent-cyan-500" />
+                </label>
+                <div class="flex justify-between pt-1">
+                  <span>เกณฑ์อุณหภูมิแจ้งเตือนขั้น 3 (θ)</span>
+                  <strong id="temp-thresh-val" class="text-cyan-400">38 °C</strong>
+                </div>
+                <input id="set-temp-thresh" type="range" min="35" max="42" value="38" class="w-full accent-cyan-500" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Live MQTT Connection & JSON Test -->
+          <div class="panel p-5 space-y-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="radio" class="w-4 h-4 text-emerald-400"></i>
+              เชื่อมต่อบอร์ดจริง M5Stack CoreS3 (MQTT over WSS)
+            </h3>
+            <div class="sub-panel p-3.5 space-y-2.5 text-xs">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">MQTT Broker (WSS URL สำหรับ GitHub Pages HTTPS)</label>
+                <input id="mqtt-url" type="text" value="wss://broker.hivemq.com:8884/mqtt" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs font-mono text-emerald-300 focus:outline-none focus:border-cyan-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Topic รับค่า Telemetry</label>
+                <input id="mqtt-topic" type="text" value="sut/cpd/telemetry" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs font-mono text-emerald-300 focus:outline-none focus:border-cyan-500" />
+              </div>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button id="mqtt-connect-btn" class="px-4 py-1.5 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">เชื่อมต่อ Live MQTT</button>
+                <span id="mqtt-status-text" class="text-[11px] text-slate-400">โหมดปัจจุบัน: Demo Simulation</span>
+              </div>
+            </div>
+
+            <div class="sub-panel p-3.5 space-y-2.5">
+              <div class="text-xs font-semibold text-white">รูปแบบ JSON Payload (ทดสอบนำเข้าได้ทันที)</div>
+              <textarea id="json-input" rows="5" class="w-full rounded-lg bg-slate-950 border border-slate-700 p-2.5 text-[11px] font-mono text-cyan-300 focus:outline-none focus:border-cyan-500"></textarea>
+              <div class="flex gap-2">
+                <button id="load-sample-json-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200">โหลดตัวอย่าง JSON</button>
+                <button id="apply-json-btn" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white">อัปเดตค่าเข้า Dashboard</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // Dynamic PWA Manifest Blob for single-file preview
+    try {
+      const manifestObj = {
+        name: 'CPD Alert - Smart Car Safety',
+        short_name: 'CPD Alert',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#070d19',
+        theme_color: '#070d19',
+        icons: [{
+          src: document.getElementById('app-icon-link').href,
+          sizes: '128x128',
+          type: 'image/svg+xml'
+        }]
+      };
+      const mBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+      const mLink = document.createElement('link');
+      mLink.rel = 'manifest';
+      mLink.href = URL.createObjectURL(mBlob);
+      document.head.appendChild(mLink);
+    } catch {}
+
+    const SCENARIOS = {
+      idle: { name: 'ว่าง (ปลอดภัย)', state: 'IDLE', mlConf: 98, breathTarget: 0, dist: 0.00, ldText: 'นิ่ง', ldEnergy: 8, co2Target: 430, tempTarget: 28.5, windowCm: 0.0, alertLevel: 0 },
+      level1: { name: 'พบเด็กหลับ (ขั้น 1)', state: 'LEVEL 1', mlConf: 96, breathTarget: 24, dist: 0.48, ldText: 'นิ่ง (มีคน)', ldEnergy: 64, co2Target: 920, tempTarget: 33.4, windowCm: 0.0, alertLevel: 1 },
+      level2: { name: 'ไม่ตอบสนอง (ขั้น 2)', state: 'LEVEL 2', mlConf: 97, breathTarget: 26, dist: 0.47, ldText: 'นิ่ง (มีคน)', ldEnergy: 68, co2Target: 1280, tempTarget: 36.2, windowCm: 0.0, alertLevel: 2 },
+      level3: { name: 'ร้อนเกิน · เปิดกระจก (ขั้น 3)', state: 'LEVEL 3', mlConf: 98, breathTarget: 28, dist: 0.46, ldText: 'นิ่ง (มีคน)', ldEnergy: 72, co2Target: 1520, tempTarget: 40.5, windowCm: 3.0, alertLevel: 3 },
+      disturbance: { name: 'สิ่งรบกวน (ผ้าไหว/ลม)', state: 'FILTERED', mlConf: 93, breathTarget: 0, dist: 0.52, ldText: 'ไหว (ลม/ผ้า)', ldEnergy: 42, co2Target: 445, tempTarget: 29.1, windowCm: 0.0, alertLevel: 0 }
+    };
+
+    const state = {
+      activeTab: 'dashboard',
+      mode: 'demo', // 'demo' | 'live'
+      scenarioKey: 'idle',
+      simNodeOnline: true,
+      antiPinchActive: false,
+      autoWindow: true,
+      soundEnabled: true,
+      tempThresh: 38,
+      breath: 0,
+      co2: 430,
+      temp: 28.5,
+      windowCm: 0.0,
+      tick: 0,
+      alertStartMs: null,
+      lastNotifiedLevel: 0,
+      mqttClient: null,
+      deferredPrompt: null,
+      tgToken: '',
+      tgChatId: '',
+      tgAuto: true,
+      logs: [
+        { ts: '14:28:50', text: 'Clear — ไม่พบเด็กในห้องโดยสาร (โหมดเฝ้าระวัง)', level: 'safe' },
+        { ts: '13:12:17', text: 'Child Detected — ตรวจพบเด็กหลับนิ่ง (แจ้งเตือนขั้น 1)', level: 'alert' }
+      ],
+      labels: [],
+      wave60: [],
+      energy24: [],
+      co2Series: [],
+      tempSeries: []
+    };
+
+    try {
+      state.tgToken = localStorage.getItem('cpd_tg_token') || '';
+      state.tgChatId = localStorage.getItem('cpd_tg_chatid') || '';
+      document.getElementById('tg-token').value = state.tgToken;
+      document.getElementById('tg-chatid').value = state.tgChatId;
+    } catch {}
+
+    for (let i = 23; i >= 0; i--) {
+      state.labels.push(`-${i}s`);
+      state.wave60.push(0);
+      state.energy24.push(8);
+      state.co2Series.push(430);
+      state.tempSeries.push(28.5);
+    }
+
+    // Web Audio Beep (No external files)
+    let audioCtx = null;
+    function playAlertBeep(level) {
+      if (!state.soundEnabled) return;
+      try {
+        const AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtor) return;
+        if (!audioCtx) audioCtx = new AudioCtor();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = level >= 3 ? 'sawtooth' : 'sine';
+        osc.frequency.setValueAtTime(level >= 3 ? 880 : 660, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.28);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.28);
+      } catch {}
+    }
+
+    function showToast(msg, tone = 'info') {
+      const wrap = document.getElementById('toast-container');
+      const cls = {
+        info: 'bg-slate-800 border-cyan-500/50 text-cyan-200',
+        warn: 'bg-amber-950/95 border-amber-500/60 text-amber-200',
+        danger: 'bg-rose-950/95 border-rose-500/60 text-rose-200',
+        success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200'
+      }[tone] || 'bg-slate-800 border-slate-600 text-white';
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl transition-all ${cls}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3400);
+    }
+
+    function updateNotifStatusLabel() {
+      const el = document.getElementById('notif-perm-status');
+      try {
+        if (!('Notification' in window)) {
+          el.textContent = 'สถานะ: เบราว์เซอร์นี้ไม่รองรับ Notification';
+          return;
+        }
+        const perm = Notification.permission;
+        el.textContent = perm === 'granted' ? 'สถานะ: อนุญาตแจ้งเตือนแล้ว (พร้อมใช้งาน)'
+          : perm === 'denied' ? 'สถานะ: ถูกบล็อก (กรุณาเปิดสิทธิ์ในการตั้งค่าเบราว์เซอร์)'
+          : 'สถานะ: ยังไม่ได้ขออนุญาต';
+      } catch {
+        el.textContent = 'สถานะ: ไม่สามารถเข้าถึงสิทธิ์แจ้งเตือนได้ในโหมดพรีวิว';
+      }
+    }
+
+    function sendBrowserNotification(title, body) {
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(title, { body, tag: 'cpd-alert' });
+        }
+      } catch {}
+    }
+
+    async function sendTelegramAlert(customMsg = null) {
+      const token = (document.getElementById('tg-token').value || state.tgToken || '').trim();
+      const chatId = (document.getElementById('tg-chatid').value || state.tgChatId || '').trim();
+      const sc = SCENARIOS[state.scenarioKey];
+      const msg = customMsg ||
+        `🚨 *แจ้งเตือนระบบ CPD*\n` +
+        `สถานะ: ${sc.name}\n` +
+        `การหายใจ: ${Math.round(state.breath)} bpm | CO₂: ${Math.round(state.co2)} ppm\n` +
+        `อุณหภูมิ: ${state.temp.toFixed(1)} °C | กระจกเปิด: ${state.windowCm.toFixed(1)} ซม.`;
+
+      if (!token || !chatId) {
+        showToast('แจ้งเตือนบนหน้าเว็บแล้ว (ใส่ Bot Token & Chat ID ใน Settings เพื่อยิงเข้า Telegram จริง)', 'warn');
+        return false;
+      }
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: chatId, text: msg, parse_mode: 'Markdown' })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          showToast('ส่งแจ้งเตือนเข้า Telegram จริงสำเร็จ!', 'success');
+          addLog('ส่งแจ้งเตือนเข้า Telegram จริงเรียบร้อย', 'safe');
+          return true;
+        }
+        showToast(`Telegram Error: ${data.description || 'ส่งไม่สำเร็จ'}`, 'danger');
+      } catch {
+        showToast('ไม่สามารถเชื่อมต่อ Telegram API ได้ในขณะนี้', 'danger');
+      }
+      return false;
+    }
+
+    function triggerRealAlert(isManual = false) {
+      const sc = SCENARIOS[state.scenarioKey];
+      const lvl = isManual ? Math.max(1, sc.alertLevel) : sc.alertLevel;
+      playAlertBeep(lvl);
+      sendBrowserNotification(
+        lvl >= 3 ? '🚨 วิกฤต! เด็กติดในรถ + ร้อนเกิน' : '⚠️ แจ้งเตือน CPD: ตรวจพบเด็กในรถ',
+        `อุณหภูมิ ${state.temp.toFixed(1)}°C · CO₂ ${Math.round(state.co2)} ppm · หายใจ ${Math.round(state.breath)} bpm`
+      );
+      if (isManual || state.tgAuto) {
+        sendTelegramAlert();
+      }
+    }
+
+    function addLog(text, level = 'safe') {
+      const ts = new Date().toTimeString().slice(0, 8);
+      state.logs.unshift({ ts, text, level });
+      if (state.logs.length > 40) state.logs.pop();
+      document.getElementById('latest-event-text').textContent = `${ts} · ${text}`;
+      renderHistory();
+    }
+
+    const radarChart = new Chart(document.getElementById('radarChart').getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: state.labels,
+        datasets: [
+          { label: '60 GHz Breathing (mm)', data: state.wave60, borderColor: '#06b6d4', backgroundColor: 'rgba(6,182,212,0.12)', borderWidth: 2, tension: 0.4, fill: true, pointRadius: 0, yAxisID: 'y' },
+          { label: '24 GHz Energy (LD2410)', data: state.energy24, borderColor: '#f97316', borderDash: [5, 4], borderWidth: 2, tension: 0.3, fill: false, pointRadius: 0, yAxisID: 'y1' }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: '#64748b', maxTicksLimit: 8 }, grid: { color: 'rgba(51,65,85,0.25)' } },
+          y: { position: 'left', min: -3, max: 3, ticks: { color: '#06b6d4' }, grid: { color: 'rgba(51,65,85,0.25)' } },
+          y1: { position: 'right', min: 0, max: 100, ticks: { color: '#f97316' }, grid: { drawOnChartArea: false } }
+        }
+      }
+    });
+
+    const envChart = new Chart(document.getElementById('envChart').getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: state.labels,
+        datasets: [
+          { label: 'CO₂ (ppm)', data: state.co2Series, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 2, tension: 0.3, fill: true, pointRadius: 0, yAxisID: 'y' },
+          { label: 'Temp (°C)', data: state.tempSeries, borderColor: '#f59e0b', borderWidth: 2, tension: 0.3, fill: false, pointRadius: 0, yAxisID: 'y1' }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: false,
+        plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } },
+        scales: {
+          x: { ticks: { color: '#64748b', maxTicksLimit: 8 }, grid: { color: 'rgba(51,65,85,0.25)' } },
+          y: { position: 'left', min: 350, max: 1800, ticks: { color: '#10b981' }, grid: { color: 'rgba(51,65,85,0.25)' } },
+          y1: { position: 'right', min: 20, max: 45, ticks: { color: '#f59e0b' }, grid: { drawOnChartArea: false } }
+        }
+      }
+    });
+
+    const statsChart = new Chart(document.getElementById('statsChart').getContext('2d'), {
+      type: 'doughnut',
+      data: {
+        labels: ['Safe', 'Alert'],
+        datasets: [{ data: [92, 8], backgroundColor: ['#10b981', '#f43f5e'], borderWidth: 0 }]
+      },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '70%', plugins: { legend: { display: false } } }
+    });
+
+    function renderHistory() {
+      const list = document.getElementById('history-list');
+      if (!state.logs.length) {
+        list.innerHTML = '<div class="text-center text-slate-500 py-8">ยังไม่มีประวัติเหตุการณ์</div>';
+        return;
+      }
+      list.innerHTML = state.logs.map(l => {
+        const dot = l.level === 'alert' ? 'bg-rose-400' : l.level === 'warn' ? 'bg-amber-400' : 'bg-emerald-400';
+        return `
+          <div class="sub-panel p-3 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dot}"></span>
+              <span class="text-slate-200">${l.text}</span>
+            </div>
+            <span class="text-[11px] font-mono text-slate-400 shrink-0">${l.ts}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function formatElapsed(ms) {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${mm}:${ss}`;
+    }
+
+    function renderUI() {
+      const sc = SCENARIOS[state.scenarioKey];
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === state.activeTab;
+        btn.className = active
+          ? 'nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-semibold whitespace-nowrap bg-gradient-to-r from-cyan-500 to-blue-600 text-white shadow-lg shadow-cyan-500/20 transition'
+          : 'nav-btn flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap text-slate-400 hover:text-white hover:bg-slate-800/70 transition';
+      });
+      ['dashboard', 'history', 'analytics', 'settings'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', state.activeTab !== t);
+      });
+
+      document.querySelectorAll('.scenario-btn').forEach(btn => {
+        const active = btn.dataset.scenario === state.scenarioKey && state.mode === 'demo';
+        btn.className = active
+          ? 'scenario-btn px-2.5 py-1 rounded-lg text-xs font-semibold border bg-cyan-500/20 border-cyan-400 text-cyan-200 transition'
+          : 'scenario-btn px-2.5 py-1 rounded-lg text-xs font-medium border bg-slate-900/80 border-slate-700 text-slate-300 hover:bg-slate-800 transition';
+      });
+
+      const hero = document.getElementById('hero-banner');
+      const hVis = document.getElementById('hero-visual');
+      const hBadge = document.getElementById('hero-badge');
+      const hTitle = document.getElementById('hero-title');
+      const hSub = document.getElementById('hero-subtitle');
+      const hActions = document.getElementById('hero-actions');
+      const timerPill = document.getElementById('response-timer-pill');
+
+      if (!state.simNodeOnline) {
+        hero.className = 'xl:col-span-5 rounded-2xl p-5 border flex flex-col justify-between gap-4 bg-gradient-to-br from-amber-950/90 to-slate-900 border-amber-500/50';
+        hVis.className = 'w-20 h-20 rounded-2xl flex items-center justify-center shrink-0 border bg-amber-500/20 border-amber-400/40 text-amber-300';
+        hBadge.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold uppercase bg-amber-500/25 text-amber-200';
+        hBadge.textContent = 'CAN BUS FAULT';
+        hTitle.textContent = 'สายสื่อสาร CAN หลุด!';
+        hSub.textContent = 'ขาดการเชื่อมต่อกับ Vehicle Sim ECU (0x701)';
+        hActions.classList.add('hidden');
+        timerPill.classList.add('hidden');
+      } else if (sc.alertLevel === 0) {
+        hero.className = 'xl:col-span-5 rounded-2xl p-5 border flex flex-col justify-between gap-4 bg-gradient-to-br from-emerald-950/80 to-slate-900 border-emerald-500/40';
+        hVis.className = 'w-20 h-20 rounded-2xl flex items-center justify-center shrink-0 border bg-emerald-500/20 border-emerald-400/40 text-emerald-300';
+        hBadge.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold uppercase bg-emerald-500/20 text-emerald-300';
+        hBadge.textContent = state.scenarioKey === 'disturbance' ? 'FILTERED' : 'SAFE';
+        hTitle.textContent = state.scenarioKey === 'disturbance' ? 'ไม่พบเด็ก (ตัดสิ่งรบกวนแล้ว)' : 'ไม่พบเด็กในรถ';
+        hSub.textContent = state.scenarioKey === 'disturbance' ? 'ตรวจพบลม/ผ้าไหว แต่ CO₂ ปกติ ระบบไม่แจ้งเตือนผิด' : 'ห้องโดยสารว่างและอุณหภูมิปลอดภัย';
+        hActions.classList.add('hidden');
+        timerPill.classList.add('hidden');
+        state.alertStartMs = null;
+      } else {
+        if (!state.alertStartMs) state.alertStartMs = Date.now();
+        timerPill.classList.remove('hidden');
+        timerPill.textContent = `เวลาเหตุการณ์: ${formatElapsed(Date.now() - state.alertStartMs)}`;
+        if (sc.alertLevel <= 2) {
+          hero.className = 'xl:col-span-5 rounded-2xl p-5 border flex flex-col justify-between gap-4 bg-gradient-to-br from-orange-950/90 to-slate-900 border-orange-500/60';
+          hVis.className = 'w-20 h-20 rounded-2xl flex items-center justify-center shrink-0 border bg-orange-500/20 border-orange-400/50 text-orange-300';
+          hBadge.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold uppercase bg-orange-500/25 text-orange-200';
+          hBadge.textContent = `ALERT LEVEL ${sc.alertLevel}`;
+          hTitle.textContent = sc.alertLevel === 1 ? 'พบเด็กหลับนิ่งในรถ!' : 'ยังไม่มีการตอบสนอง!';
+          hSub.textContent = sc.alertLevel === 1 ? 'ส่งแจ้งเตือนเข้ามือถือ + เสียงเตือนแล้ว' : 'เปิดแตร + ไฟฉุกเฉินอัตโนมัติ';
+        } else {
+          hero.className = 'xl:col-span-5 rounded-2xl p-5 border flex flex-col justify-between gap-4 bg-gradient-to-br from-rose-950/95 to-slate-900 border-rose-500/70';
+          hVis.className = 'w-20 h-20 rounded-2xl flex items-center justify-center shrink-0 border bg-rose-500/25 border-rose-400/50 text-rose-300';
+          hBadge.className = 'px-2 py-0.5 rounded-md text-[11px] font-bold uppercase bg-rose-500/30 text-rose-200';
+          hBadge.textContent = 'CRITICAL · LEVEL 3';
+          hTitle.textContent = 'อันตราย! อุณหภูมิสูงเกินเกณฑ์';
+          hSub.textContent = state.autoWindow ? 'สั่งเปิดกระจกไฟฟ้าลง 3.0 ซม. เพื่อระบายอากาศแล้ว' : 'กรุณารีบตรวจสอบที่รถทันที';
+        }
+        hActions.classList.remove('hidden');
+      }
+
+      const hasBreath = state.breath >= 5;
+      document.getElementById('card-radar-main').textContent = hasBreath ? `พบการหายใจ ${Math.round(state.breath)} bpm` : 'ไม่พบเป้าหมาย';
+      document.getElementById('card-radar-sub').textContent = `60 GHz: ${Math.round(state.breath)} bpm · 24 GHz: ${sc.ldText}`;
+      document.getElementById('dot-radar').className = `w-2.5 h-2.5 rounded-full ${hasBreath ? 'bg-rose-400' : state.scenarioKey === 'disturbance' ? 'bg-amber-400' : 'bg-emerald-400'}`;
+
+      document.getElementById('card-co2-main').textContent = `${Math.round(state.co2)} ppm`;
+      const co2High = state.co2 >= 1000;
+      document.getElementById('card-co2-sub').textContent = co2High ? 'CO₂ สะสมสูงขึ้น' : 'อากาศถ่ายเทปกติ';
+      document.getElementById('card-co2-sub').className = `text-[11px] mt-0.5 ${co2High ? 'text-amber-400' : 'text-emerald-400'}`;
+      document.getElementById('dot-co2').className = `w-2.5 h-2.5 rounded-full ${co2High ? 'bg-amber-400' : 'bg-emerald-400'}`;
+
+      document.getElementById('card-temp-main').textContent = `${state.temp.toFixed(1)} °C`;
+      const tempHigh = state.temp >= state.tempThresh;
+      document.getElementById('card-temp-sub').textContent = tempHigh ? `ร้อนเกินเกณฑ์ (≥ ${state.tempThresh}°C)` : state.temp >= 34 ? 'อุณหภูมิเริ่มสูง' : 'อุณหภูมิปลอดภัย';
+      document.getElementById('card-temp-sub').className = `text-[11px] mt-0.5 ${tempHigh ? 'text-rose-400 font-semibold' : state.temp >= 34 ? 'text-amber-400' : 'text-emerald-400'}`;
+      document.getElementById('dot-temp').className = `w-2.5 h-2.5 rounded-full ${tempHigh ? 'bg-rose-400' : state.temp >= 34 ? 'bg-amber-400' : 'bg-emerald-400'}`;
+
+      document.getElementById('cabin-dist-badge').textContent = `ระยะ ${sc.dist.toFixed(2)} ม.`;
+      document.getElementById('svg-child-group').style.display = sc.alertLevel > 0 ? 'block' : 'none';
+      const winOpenPct = Math.min(1, state.windowCm / 3.0);
+      document.getElementById('svg-window-pane').setAttribute('y', String(43 + winOpenPct * 28));
+      document.getElementById('svg-window-pane').setAttribute('height', String(78 - winOpenPct * 28));
+      document.getElementById('svg-window-label').textContent = state.windowCm > 0.2 ? `เปิด ${state.windowCm.toFixed(1)} ซม.` : 'ปิดสนิท';
+
+      const cabinLabel = document.getElementById('cabin-overlay-label');
+      if (sc.alertLevel > 0) {
+        cabinLabel.textContent = `ตรวจพบเด็กบริเวณเบาะหลัง (${sc.dist.toFixed(2)} ม.)`;
+        cabinLabel.className = 'mt-2 px-3 py-1 rounded-lg text-xs font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30';
+      } else {
+        cabinLabel.textContent = 'ห้องโดยสารว่าง · ไม่พบการเคลื่อนไหวของคน';
+        cabinLabel.className = 'mt-2 px-3 py-1 rounded-lg text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+      }
+
+      document.getElementById('ml-conf-text').textContent = `${sc.mlConf}%`;
+      document.getElementById('thresh-inline').textContent = state.tempThresh;
+      [1, 2, 3].forEach(lvl => {
+        const el = document.getElementById(`step-${lvl}-card`);
+        const active = sc.alertLevel >= lvl;
+        el.className = active
+          ? `sub-panel p-3 border transition-all ${lvl === 3 ? 'border-rose-500 bg-rose-950/40' : 'border-orange-500 bg-orange-950/35'}`
+          : 'sub-panel p-3 border border-slate-800 opacity-60 transition-all';
+      });
+
+      document.getElementById('window-bar').style.width = `${Math.round(winOpenPct * 100)}%`;
+      document.getElementById('window-status-text').textContent = state.windowCm > 0.1 ? `เปิด ${state.windowCm.toFixed(1)} ซม.` : 'ปิดสนิท (0.0 ซม.)';
+      const pinchEl = document.getElementById('pinch-text');
+      pinchEl.textContent = state.antiPinchActive ? 'ทำงาน (หยุด+ถอยกระจก!)' : 'ปกติ';
+      pinchEl.className = state.antiPinchActive ? 'text-rose-400 font-bold' : 'text-emerald-400';
+
+      const simEl = document.getElementById('sim-ecu-status');
+      simEl.className = state.simNodeOnline ? 'flex items-center gap-1.5 text-emerald-400' : 'flex items-center gap-1.5 text-rose-400 font-semibold';
+      simEl.innerHTML = state.simNodeOnline
+        ? '<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Vehicle Simulator ECU'
+        : '<i data-lucide="x-circle" class="w-3.5 h-3.5"></i> Vehicle Sim ECU (หลุด!)';
+
+      document.getElementById('op-mode-pill').textContent = sc.alertLevel > 0 ? `Alert Level ${sc.alertLevel}` : 'Monitoring (เฝ้าระวัง)';
+      const driveCard = document.getElementById('drive-status-card');
+      const driveTitle = document.getElementById('drive-title');
+      const driveSub = document.getElementById('drive-sub');
+      if (sc.alertLevel === 0 && state.simNodeOnline) {
+        driveCard.className = 'rounded-2xl p-3.5 border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-3';
+        driveTitle.textContent = 'Safe Drive';
+        driveTitle.className = 'text-sm font-bold text-emerald-300';
+        driveSub.textContent = 'ขับขี่ได้อย่างมั่นใจ';
+      } else {
+        driveCard.className = 'rounded-2xl p-3.5 border border-rose-500/40 bg-rose-500/15 flex items-center gap-3';
+        driveTitle.textContent = 'Action Required';
+        driveTitle.className = 'text-sm font-bold text-rose-300';
+        driveSub.textContent = 'กรุณาตรวจสอบรถทันที';
+      }
+
+      const frames = [
+        ['0x100', 'Vehicle Sim', '00 01 01', 'Engine OFF · Door Closed · Locked'],
+        ['0x3A0', 'CPD (CoreS3)', sc.alertLevel === 3 ? '01 1E 03' : '00 00 00', sc.alertLevel === 3 ? 'สั่งเปิดกระจก 3.0 ซม.' : 'คงตำแหน่งกระจก'],
+        ['0x3A1', 'Vehicle Sim', state.simNodeOnline ? `${Math.round(state.windowCm * 10).toString(16).padStart(2,'0')} ${state.antiPinchActive ? '01' : '00'}` : '-- --', state.simNodeOnline ? `ตำแหน่ง ${state.windowCm.toFixed(1)} ซม.` : 'TIMEOUT'],
+        ['0x3B0', 'CPD (CoreS3)', `0${sc.alertLevel} ${sc.mlConf.toString(16).toUpperCase()}`, `Alert Lv.${sc.alertLevel} · ML ${sc.mlConf}%`],
+        ['0x3B1', 'CPD (CoreS3)', 'Telemetry', `Temp ${state.temp.toFixed(1)}°C · CO₂ ${Math.round(state.co2)} ppm · ${Math.round(state.breath)} bpm`],
+        ['0x700/701', 'All ECUs', state.simNodeOnline ? 'AA 55' : 'AA --', state.simNodeOnline ? 'Heartbeat OK (500 ms)' : '0x701 LOST!']
+      ];
+      document.getElementById('can-table-body').innerHTML = frames.map(f => `
+        <tr>
+          <td class="py-1.5 pr-3 text-cyan-400 font-semibold">${f[0]}</td>
+          <td class="py-1.5 pr-3 text-slate-300">${f[1]}</td>
+          <td class="py-1.5 pr-3 text-amber-300">${f[2]}</td>
+          <td class="py-1.5 text-slate-400 font-sans">${f[3]}</td>
+        </tr>
+      `).join('');
+
+      lucide.createIcons();
+    }
+
+    function stepSimulation() {
+      state.tick += 1;
+      if (state.mode === 'demo') {
+        const sc = SCENARIOS[state.scenarioKey];
+        state.breath += (sc.breathTarget - state.breath) * 0.28 + (sc.breathTarget > 0 ? (Math.random() - 0.5) * 0.6 : 0);
+        state.co2 += (sc.co2Target - state.co2) * 0.18 + (Math.random() - 0.5) * 4;
+        state.temp += (sc.tempTarget - state.temp) * 0.18 + (Math.random() - 0.5) * 0.08;
+        const targetWin = (sc.alertLevel === 3 && state.autoWindow && !state.antiPinchActive) ? sc.windowCm : (sc.alertLevel < 3 ? 0 : state.windowCm);
+        if (!state.antiPinchActive) state.windowCm += (targetWin - state.windowCm) * 0.35;
+      }
+
+      const sc = SCENARIOS[state.scenarioKey];
+      const waveSample = state.breath >= 5 ? Math.sin(state.tick * 0.75) * 1.8 : (state.scenarioKey === 'disturbance' ? (Math.random() - 0.5) * 1.3 : (Math.random() - 0.5) * 0.1);
+      const energySample = Math.max(0, Math.min(100, sc.ldEnergy + (Math.random() - 0.5) * 5));
+
+      state.labels.shift(); state.labels.push(`${state.tick}s`);
+      state.wave60.shift(); state.wave60.push(Number(waveSample.toFixed(2)));
+      state.energy24.shift(); state.energy24.push(Number(energySample.toFixed(1)));
+      state.co2Series.shift(); state.co2Series.push(Math.round(state.co2));
+      state.tempSeries.shift(); state.tempSeries.push(Number(state.temp.toFixed(2)));
+
+      if (state.activeTab === 'analytics') {
+        radarChart.update('none');
+        envChart.update('none');
+      }
+      document.getElementById('clock-time').textContent = new Date().toTimeString().slice(0, 8);
+      renderUI();
+    }
+
+    // PWA Install Prompt Handling
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      state.deferredPrompt = e;
+      document.getElementById('trigger-native-install-btn').classList.remove('hidden');
+    });
+
+    function openInstallModal() {
+      document.getElementById('install-modal').classList.remove('hidden');
+    }
+    document.getElementById('open-install-btn').addEventListener('click', openInstallModal);
+    document.getElementById('mobile-install-btn').addEventListener('click', openInstallModal);
+    document.getElementById('close-install-modal').addEventListener('click', () => {
+      document.getElementById('install-modal').classList.add('hidden');
+    });
+    document.getElementById('trigger-native-install-btn').addEventListener('click', async () => {
+      if (state.deferredPrompt) {
+        state.deferredPrompt.prompt();
+        await state.deferredPrompt.userChoice;
+        state.deferredPrompt = null;
+        document.getElementById('install-modal').classList.add('hidden');
+      }
+    });
+
+    // Event Bindings
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.dataset.tab;
+        renderUI();
+        if (state.activeTab === 'analytics') { radarChart.update(); envChart.update(); }
+        if (state.activeTab === 'history') statsChart.update();
+      });
+    });
+
+    document.querySelectorAll('.scenario-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.mode = 'demo';
+        state.scenarioKey = btn.dataset.scenario;
+        state.antiPinchActive = false;
+        const sc = SCENARIOS[state.scenarioKey];
+        if (sc.alertLevel > 0) {
+          state.alertStartMs = Date.now();
+          playAlertBeep(sc.alertLevel);
+          sendBrowserNotification('⚠️ CPD Alert', `สถานะ: ${sc.name}`);
+        } else {
+          state.alertStartMs = null;
+        }
+        addLog(`เปลี่ยนโหมดเป็น: ${sc.name}`, sc.alertLevel > 0 ? 'alert' : 'safe');
+        renderUI();
+      });
+    });
+
+    document.getElementById('toggle-sound-btn').addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      const btn = document.getElementById('toggle-sound-btn');
+      btn.innerHTML = state.soundEnabled
+        ? '<i data-lucide="volume-2" class="w-3.5 h-3.5 text-cyan-400"></i><span>เสียงเตือน: เปิด</span>'
+        : '<i data-lucide="volume-x" class="w-3.5 h-3.5 text-slate-400"></i><span>เสียงเตือน: ปิด</span>';
+      if (state.soundEnabled) playAlertBeep(1);
+      lucide.createIcons();
+    });
+
+    document.getElementById('push-alert-now-btn').addEventListener('click', () => {
+      triggerRealAlert(true);
+    });
+
+    document.getElementById('ack-btn').addEventListener('click', () => {
+      const elapsed = state.alertStartMs ? formatElapsed(Date.now() - state.alertStartMs) : '00:00';
+      addLog(`ผู้ปกครองกดยืนยันรับทราบแล้ว (เวลาตอบสนอง ${elapsed})`, 'safe');
+      showToast(`บันทึกเวลาตอบสนอง ${elapsed} เรียบร้อย`, 'success');
+    });
+
+    document.getElementById('unlock-btn').addEventListener('click', () => {
+      const elapsed = state.alertStartMs ? formatElapsed(Date.now() - state.alertStartMs) : '00:00';
+      state.scenarioKey = 'idle';
+      state.antiPinchActive = false;
+      state.windowCm = 0.0;
+      state.alertStartMs = null;
+      addLog(`ปลดล็อก / เปิดประตูรถ — สิ้นสุดเหตุการณ์ (ตอบสนองใน ${elapsed})`, 'safe');
+      showToast('รีเซ็ตระบบกลับสู่โหมดเฝ้าระวังแล้ว', 'info');
+      renderUI();
+    });
+
+    document.getElementById('fault-node-btn').addEventListener('click', () => {
+      state.simNodeOnline = !state.simNodeOnline;
+      document.getElementById('fault-node-btn').textContent = state.simNodeOnline ? 'ทดสอบสาย CAN หลุด' : 'กู้คืนสาย CAN';
+      if (!state.simNodeOnline) playAlertBeep(2);
+      addLog(state.simNodeOnline ? 'กู้คืน CAN Node 0x701 สำเร็จ' : 'Fault Inj: ตัดสาย CAN Node 0x701 (หลุด ≤ 1 s)', state.simNodeOnline ? 'safe' : 'alert');
+      renderUI();
+    });
+
+    document.getElementById('fault-pinch-btn').addEventListener('click', () => {
+      state.antiPinchActive = !state.antiPinchActive;
+      if (state.antiPinchActive) {
+        state.windowCm = Math.max(0.5, state.windowCm - 0.8);
+        playAlertBeep(2);
+        addLog('Fault Inj: กระแสมอเตอร์เกิน → ระบบกันหนีบหยุดทำงานทันที', 'warn');
+        showToast('ระบบกันหนีบทำงาน! หยุดกระจกทันที', 'warn');
+      }
+      renderUI();
+    });
+
+    document.getElementById('req-notif-btn').addEventListener('click', async () => {
+      try {
+        if (!('Notification' in window)) {
+          showToast('เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน', 'warn');
+          return;
+        }
+        const res = await Notification.requestPermission();
+        updateNotifStatusLabel();
+        if (res === 'granted') {
+          showToast('เปิดสิทธิ์แจ้งเตือนบนมือถือ/เบราว์เซอร์แล้ว!', 'success');
+          sendBrowserNotification('✅ CPD Alert พร้อมทำงาน', 'ระบบจะแจ้งเตือนคุณทันทีเมื่อพบเด็กในรถ');
+        } else {
+          showToast('ไม่ได้รับสิทธิ์แจ้งเตือน', 'warn');
+        }
+      } catch {
+        showToast('กรุณาเปิดไฟล์ผ่าน GitHub Pages (HTTPS) เพื่อขอสิทธิ์แจ้งเตือน', 'warn');
+      }
+    });
+
+    document.getElementById('save-tg-btn').addEventListener('click', () => {
+      state.tgToken = document.getElementById('tg-token').value.trim();
+      state.tgChatId = document.getElementById('tg-chatid').value.trim();
+      state.tgAuto = document.getElementById('tg-auto').checked;
+      try {
+        localStorage.setItem('cpd_tg_token', state.tgToken);
+        localStorage.setItem('cpd_tg_chatid', state.tgChatId);
+      } catch {}
+      showToast('บันทึกการตั้งค่า Telegram แล้ว', 'success');
+    });
+
+    document.getElementById('test-tg-btn').addEventListener('click', () => {
+      sendTelegramAlert('🔔 ทดสอบการแจ้งเตือนจาก CPD Dashboard (M5Stack CoreS3) — เชื่อมต่อสำเร็จ!');
+    });
+
+    document.getElementById('set-temp-thresh').addEventListener('input', (e) => {
+      state.tempThresh = Number(e.target.value);
+      document.getElementById('temp-thresh-val').textContent = `${state.tempThresh} °C`;
+      renderUI();
+    });
+
+    document.getElementById('set-autowindow').addEventListener('change', (e) => {
+      state.autoWindow = e.target.checked;
+      renderUI();
+    });
+
+    // Live MQTT Connection
+    document.getElementById('mqtt-connect-btn').addEventListener('click', () => {
+      const btn = document.getElementById('mqtt-connect-btn');
+      const statusTxt = document.getElementById('mqtt-status-text');
+      if (state.mqttClient) {
+        try { state.mqttClient.end(); } catch {}
+        state.mqttClient = null;
+        state.mode = 'demo';
+        btn.textContent = 'เชื่อมต่อ Live MQTT';
+        btn.className = 'px-4 py-1.5 rounded-lg font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition';
+        statusTxt.textContent = 'โหมดปัจจุบัน: Demo Simulation';
+        document.getElementById('conn-pill-text').textContent = 'Demo Simulation';
+        document.getElementById('sidebar-status').textContent = 'Demo Mode';
+        showToast('ตัดการเชื่อมต่อ MQTT กลับสู่โหมดจำลองแล้ว', 'info');
+        return;
+      }
+
+      const url = document.getElementById('mqtt-url').value.trim();
+      const topic = document.getElementById('mqtt-topic').value.trim();
+      if (typeof mqtt === 'undefined') {
+        showToast('ไม่สามารถโหลดไลบรารี MQTT ได้', 'danger');
+        return;
+      }
+      try {
+        statusTxt.textContent = 'กำลังเชื่อมต่อ Broker...';
+        const client = mqtt.connect(url, { connectTimeout: 6000 });
+        state.mqttClient = client;
+        client.on('connect', () => {
+          state.mode = 'live';
+          client.subscribe(topic);
+          btn.textContent = 'ตัดการเชื่อมต่อ MQTT';
+          btn.className = 'px-4 py-1.5 rounded-lg font-semibold bg-rose-600 hover:bg-rose-500 text-white transition';
+          statusTxt.textContent = `เชื่อมต่อแล้ว (${topic})`;
+          document.getElementById('conn-pill-text').textContent = 'Live MQTT';
+          document.getElementById('sidebar-status').textContent = 'Live Hardware';
+          showToast('เชื่อมต่อ Live MQTT สำเร็จ!', 'success');
+          addLog(`เชื่อมต่อ Live MQTT (${topic}) สำเร็จ`, 'safe');
+        });
+        client.on('message', (_t, payload) => {
+          try {
+            const d = JSON.parse(payload.toString());
+            if (typeof d.breath === 'number') state.breath = d.breath;
+            if (typeof d.co2 === 'number') state.co2 = d.co2;
+            if (typeof d.temp === 'number') state.temp = d.temp;
+            if (typeof d.windowCm === 'number') state.windowCm = d.windowCm;
+            const prevLvl = SCENARIOS[state.scenarioKey].alertLevel;
+            state.scenarioKey = state.temp >= state.tempThresh ? 'level3' : (state.breath >= 5 ? 'level1' : 'idle');
+            const newLvl = SCENARIOS[state.scenarioKey].alertLevel;
+            if (newLvl > prevLvl) triggerRealAlert(false);
+            renderUI();
+          } catch {}
+        });
+        client.on('error', () => {
+          statusTxt.textContent = 'เชื่อมต่อ MQTT ไม่สำเร็จ';
+          showToast('เชื่อมต่อ MQTT Broker ไม่สำเร็จ', 'danger');
+        });
+      } catch {
+        showToast('URL ของ MQTT ไม่ถูกต้อง', 'danger');
+      }
+    });
+
+    document.getElementById('clear-log-btn').addEventListener('click', () => { state.logs = []; renderHistory(); });
+    document.getElementById('export-csv-btn').addEventListener('click', () => {
+      const csv = '\ufeffTime,Event,Level\n' + state.logs.map(l => `"${l.ts}","${l.text.replace(/"/g, '""')}","${l.level}"`).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      a.download = 'cpd_event_history.csv';
+      a.click();
+      showToast('ส่งออกไฟล์ cpd_event_history.csv แล้ว', 'success');
+    });
+
+    const sampleJson = { breath: 25, co2: 1450, temp: 39.5, windowCm: 3.0 };
+    document.getElementById('json-input').value = JSON.stringify(sampleJson, null, 2);
+    document.getElementById('load-sample-json-btn').addEventListener('click', () => {
+      document.getElementById('json-input').value = JSON.stringify(sampleJson, null, 2);
+    });
+    document.getElementById('apply-json-btn').addEventListener('click', () => {
+      try {
+        const d = JSON.parse(document.getElementById('json-input').value);
+        if (typeof d.breath === 'number') state.breath = d.breath;
+        if (typeof d.co2 === 'number') state.co2 = d.co2;
+        if (typeof d.temp === 'number') state.temp = d.temp;
+        if (typeof d.windowCm === 'number') state.windowCm = d.windowCm;
+        state.scenarioKey = state.temp >= state.tempThresh ? 'level3' : (state.breath >= 5 ? 'level1' : 'idle');
+        addLog(`นำเข้า JSON: Temp ${state.temp}°C, CO₂ ${state.co2} ppm`, 'info');
+        showToast('อัปเดตค่าจาก JSON สำเร็จ', 'success');
+        state.activeTab = 'dashboard';
+        renderUI();
+      } catch {
+        showToast('รูปแบบ JSON ไม่ถูกต้อง', 'danger');
+      }
+    });
+
+    updateNotifStatusLabel();
+    renderHistory();
+    renderUI();
+    setInterval(stepSimulation, 1000);
+  </script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>

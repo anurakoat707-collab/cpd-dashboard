@@ -1,0 +1,19 @@
+{
+  "name": "CPD Alert - Smart Car Safety",
+  "short_name": "CPD Alert",
+  "description": "Child Presence Detection Dashboard for M5Stack CoreS3",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070d19",
+  "theme_color": "#070d19",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "128x128 256x256 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
